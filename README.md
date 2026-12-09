@@ -32,3 +32,7 @@ sudo dnf install mutter-devkit   # uma vez
 ```
 
 Edite o código, feche a janela e rode o script de novo.
+
+## Licença
+
+GPL-2.0-or-later. Veja [LICENSE](LICENSE).

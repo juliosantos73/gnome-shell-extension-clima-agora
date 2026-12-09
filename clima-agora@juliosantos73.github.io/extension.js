@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Clima Agora — extensão do GNOME Shell
 // Mostra a temperatura atual na barra superior e, ao clicar, as condições
 // atuais e a previsão para as próximas horas. Dados: https://open-meteo.com
