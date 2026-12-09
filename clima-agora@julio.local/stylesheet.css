@@ -1,0 +1,75 @@
+.clima-panel-label {
+  padding-left: 4px;
+}
+
+.clima-current {
+  spacing: 14px;
+  padding: 6px 4px;
+  min-width: 380px;
+}
+
+.clima-big-icon {
+  icon-size: 56px;
+}
+
+.clima-place {
+  font-size: 0.9em;
+  color: #9a9a9a;
+}
+
+.clima-temp {
+  font-size: 2.6em;
+  font-weight: 300;
+}
+
+.clima-desc {
+  font-weight: bold;
+}
+
+.clima-details {
+  font-size: 0.9em;
+  color: #b8b8b8;
+}
+
+.clima-section-title {
+  font-size: 0.85em;
+  font-weight: bold;
+  color: #9a9a9a;
+  padding: 2px 4px;
+}
+
+.clima-hours {
+  spacing: 4px;
+  padding: 2px 4px 6px 4px;
+}
+
+.clima-hour {
+  spacing: 4px;
+  min-width: 44px;
+  padding: 6px 2px;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.clima-hour-time {
+  font-size: 0.8em;
+  color: #9a9a9a;
+}
+
+.clima-hour-icon {
+  icon-size: 22px;
+}
+
+.clima-hour-temp {
+  font-weight: bold;
+}
+
+.clima-hour-rain {
+  font-size: 0.75em;
+  color: #78aeed;
+}
+
+.clima-footer {
+  font-size: 0.8em;
+  color: #8a8a8a;
+}
