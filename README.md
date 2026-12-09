@@ -1,7 +1,15 @@
 # Clima Agora
 
-Extensão do GNOME Shell (45–51) que mostra a temperatura atual na barra superior e,
-ao clicar, as condições atuais e a previsão para as próximas 12 horas.
+Extensão do GNOME Shell (48–51) que mostra a temperatura na barra superior e, ao clicar,
+o céu do seu local com a previsão das próximas 24 horas.
+
+![Quatro momentos do menu: manhã limpa, pôr do sol, chuva e noite de lua](docs/cenas.png)
+
+- **O céu** segue a altura real do sol na sua latitude. A lua aparece na posição e na fase corretas.
+- **O relevo** é a temperatura das próximas 24 horas, com a máxima e a mínima marcadas.
+- **A água** dentro do relevo é a chance de chuva.
+- **Passe o mouse sobre o relevo** (ou use ← e → com o foco nele) para ver cada hora.
+
 Os dados vêm da [Open-Meteo](https://open-meteo.com), que não exige chave de API.
 
 ## Instalação

@@ -1,75 +1,40 @@
 .clima-panel-label {
-  padding-left: 4px;
+  font-feature-settings: "tnum";
 }
 
-.clima-current {
-  spacing: 14px;
-  padding: 6px 4px;
-  min-width: 380px;
+/* O cartão é o próprio menu: sem moldura nem margem do tema */
+.popup-menu-content.clima-menu {
+  padding: 0;
+  border: none;
+  border-radius: 20px;
+  background-color: transparent;
 }
 
-.clima-big-icon {
-  icon-size: 56px;
+.clima-text {
+  color: #ffffff;
+  font-feature-settings: "tnum";
 }
 
-.clima-place {
-  font-size: 0.9em;
-  color: #9a9a9a;
+.clima-wet {
+  color: #cfe7ff;
 }
 
-.clima-temp {
-  font-size: 2.6em;
-  font-weight: 300;
+.clima-refresh {
+  color: #ffffff;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background-color: transparent;
+  border: 2px solid transparent;
 }
 
-.clima-desc {
-  font-weight: bold;
+.clima-refresh:hover {
+  background-color: rgba(0, 0, 0, 0.22);
 }
 
-.clima-details {
-  font-size: 0.9em;
-  color: #b8b8b8;
+.clima-refresh:active {
+  background-color: rgba(0, 0, 0, 0.36);
 }
 
-.clima-section-title {
-  font-size: 0.85em;
-  font-weight: bold;
-  color: #9a9a9a;
-  padding: 2px 4px;
-}
-
-.clima-hours {
-  spacing: 4px;
-  padding: 2px 4px 6px 4px;
-}
-
-.clima-hour {
-  spacing: 4px;
-  min-width: 44px;
-  padding: 6px 2px;
-  border-radius: 10px;
-  background-color: rgba(255, 255, 255, 0.05);
-}
-
-.clima-hour-time {
-  font-size: 0.8em;
-  color: #9a9a9a;
-}
-
-.clima-hour-icon {
-  icon-size: 22px;
-}
-
-.clima-hour-temp {
-  font-weight: bold;
-}
-
-.clima-hour-rain {
-  font-size: 0.75em;
-  color: #78aeed;
-}
-
-.clima-footer {
-  font-size: 0.8em;
-  color: #8a8a8a;
+.clima-refresh:focus {
+  border-color: #ffffff;
 }

@@ -17,43 +17,16 @@ import Soup from 'gi://Soup?version=3.0';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
-import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+
+import {ClimaCard} from './card.js';
+import {describe, forecastUrl, parseForecast} from './forecast.js';
 
 const REFRESH_SECONDS = 15 * 60;          // atualiza o clima a cada 15 min
+const RETRY_SECONDS = 60;                 // tenta de novo logo após uma falha
+const STALE_SECONDS = 10 * 60;            // ao abrir o menu, atualiza se passou disto
 const LOCATION_TTL_SECONDS = 3 * 60 * 60; // redetecta a localização a cada 3 h
-const HOURS = 12;                          // horas de previsão no menu
 
 const CONFIG_PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'clima-agora', 'config.json']);
-
-// Códigos WMO usados pela Open-Meteo → [descrição, ícone diurno, ícone noturno]
-function describe(code, isDay) {
-    const table = [
-        [[0], 'Céu limpo', 'weather-clear', 'weather-clear-night'],
-        [[1], 'Predominantemente limpo', 'weather-clear', 'weather-clear-night'],
-        [[2], 'Parcialmente nublado', 'weather-few-clouds', 'weather-few-clouds-night'],
-        [[3], 'Nublado', 'weather-overcast', 'weather-overcast'],
-        [[45, 48], 'Nevoeiro', 'weather-fog', 'weather-fog'],
-        [[51, 53, 55], 'Garoa', 'weather-showers-scattered', 'weather-showers-scattered'],
-        [[56, 57], 'Garoa congelante', 'weather-showers-scattered', 'weather-showers-scattered'],
-        [[61], 'Chuva fraca', 'weather-showers-scattered', 'weather-showers-scattered'],
-        [[63], 'Chuva moderada', 'weather-showers', 'weather-showers'],
-        [[65], 'Chuva forte', 'weather-showers', 'weather-showers'],
-        [[66, 67], 'Chuva congelante', 'weather-showers', 'weather-showers'],
-        [[71, 73, 75, 77], 'Neve', 'weather-snow', 'weather-snow'],
-        [[80], 'Pancadas de chuva fracas', 'weather-showers-scattered', 'weather-showers-scattered'],
-        [[81], 'Pancadas de chuva', 'weather-showers', 'weather-showers'],
-        [[82], 'Pancadas de chuva fortes', 'weather-showers', 'weather-showers'],
-        [[85, 86], 'Pancadas de neve', 'weather-snow', 'weather-snow'],
-        [[95], 'Trovoada', 'weather-storm', 'weather-storm'],
-        [[96, 99], 'Trovoada com granizo', 'weather-storm', 'weather-storm'],
-    ];
-    const row = table.find(r => r[0].includes(code));
-    if (!row)
-        return {text: 'Desconhecido', icon: 'weather-severe-alert-symbolic'};
-    return {text: row[1], icon: `${isDay ? row[2] : row[3]}-symbolic`};
-}
-
-const round = v => `${Math.round(v)}°`;
 
 function fetchJson(session, url, cancellable) {
     return new Promise((resolve, reject) => {
@@ -97,6 +70,7 @@ class ClimaIndicator extends PanelMenu.Button {
         this._locationTime = 0;
         this._lastUpdate = 0;
         this._busy = false;
+        this._timerId = 0;
 
         // --- botão na barra ---
         const box = new St.BoxLayout({style_class: 'panel-status-menu-box'});
@@ -110,64 +84,47 @@ class ClimaIndicator extends PanelMenu.Button {
         box.add_child(this._panelLabel);
         this.add_child(box);
 
-        // --- menu: condições atuais ---
-        const currentItem = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
-        const current = new St.BoxLayout({style_class: 'clima-current', x_expand: true});
-        this._bigIcon = new St.Icon({icon_name: 'weather-overcast-symbolic', style_class: 'clima-big-icon'});
-        const col = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, y_align: Clutter.ActorAlign.CENTER});
-        this._placeLabel = new St.Label({text: 'Detectando localização…', style_class: 'clima-place'});
-        this._tempLabel = new St.Label({text: '--°', style_class: 'clima-temp'});
-        this._descLabel = new St.Label({text: '', style_class: 'clima-desc'});
-        this._detailsLabel = new St.Label({text: '', style_class: 'clima-details'});
-        col.add_child(this._placeLabel);
-        col.add_child(this._tempLabel);
-        col.add_child(this._descLabel);
-        col.add_child(this._detailsLabel);
-        current.add_child(this._bigIcon);
-        current.add_child(col);
-        currentItem.add_child(current);
-        this.menu.addMenuItem(currentItem);
-
-        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-
-        // --- menu: próximas horas ---
-        const hoursTitle = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
-        hoursTitle.add_child(new St.Label({text: `PRÓXIMAS ${HOURS} HORAS`, style_class: 'clima-section-title'}));
-        this.menu.addMenuItem(hoursTitle);
-
-        const hoursItem = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
-        this._hoursBox = new St.BoxLayout({style_class: 'clima-hours'});
-        hoursItem.add_child(this._hoursBox);
-        this.menu.addMenuItem(hoursItem);
-
-        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-
-        // --- menu: rodapé ---
-        this._footerItem = new PopupMenu.PopupMenuItem('', {reactive: false, can_focus: false});
-        this._footerItem.label.add_style_class_name('clima-footer');
-        this.menu.addMenuItem(this._footerItem);
-
-        this.menu.addAction('Atualizar agora', () => this._refresh(true));
-        this.menu.addAction('Abrir previsão completa no navegador', () => {
-            const loc = this._location;
-            const url = loc
-                ? `https://open-meteo.com/en/docs#latitude=${loc.lat}&longitude=${loc.lon}`
-                : 'https://open-meteo.com';
-            Gio.AppInfo.launch_default_for_uri(url, null);
-        });
-
-        // atualiza ao abrir o menu se os dados estiverem velhos
-        this.menu.connect('open-state-changed', (_m, open) => {
-            if (open && Date.now() / 1000 - this._lastUpdate > 10 * 60)
+        // --- menu ---
+        this.menu.box.add_style_class_name('clima-menu');
+        this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+        this._buildCard();
+        // o cartão é desenhado num tamanho fixo: refaz quando a escala muda
+        this._interface.connectObject('changed::text-scaling-factor', () => this._buildCard(), this);
+        St.ThemeContext.get_for_stage(global.stage)
+            .connectObject('notify::scale-factor', () => this._buildCard(), this);
+        this.menu.connect('open-state-changed', (_menu, open) => {
+            if (!open) {
+                this._card.closed();
+                return;
+            }
+            this._card.opened();
+            if (Date.now() / 1000 - this._lastUpdate > STALE_SECONDS)
                 this._refresh(false);
         });
 
-        this._timerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, REFRESH_SECONDS, () => {
-            this._refresh(false);
-            return GLib.SOURCE_CONTINUE;
-        });
-
         this._refresh(false);
+    }
+
+    _buildCard() {
+        this.menu.close();
+        this._card?.destroy();
+        this._card = new ClimaCard(this._interface.get_double('text-scaling-factor'));
+        this._card.connect('refresh', () => this._refresh(true));
+        this.menu.box.add_child(this._card);
+        if (this._data) {
+            this._card.setData(this._data);
+            this._card.setStatus(`Atualizado ${this._updatedAt}`);
+        }
+    }
+
+    _schedule(seconds) {
+        if (this._timerId)
+            GLib.source_remove(this._timerId);
+        this._timerId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, seconds, () => {
+            this._timerId = 0;
+            this._refresh(false);
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     async _getLocation(force) {
@@ -182,7 +139,7 @@ class ClimaIndicator extends PanelMenu.Button {
         try {
             const j = await fetchJson(this._session, 'https://ipwho.is/', this._cancellable);
             if (j.success !== false && typeof j.latitude === 'number')
-                loc = {lat: j.latitude, lon: j.longitude, name: [j.city, j.country].filter(Boolean).join(', ')};
+                loc = {lat: j.latitude, lon: j.longitude, name: j.city || j.country};
         } catch (e) {
             if (this._cancellable.is_cancelled())
                 throw e;
@@ -191,7 +148,7 @@ class ClimaIndicator extends PanelMenu.Button {
             const j = await fetchJson(this._session, 'http://ip-api.com/json/', this._cancellable);
             if (j.status !== 'success')
                 throw new Error('não foi possível detectar a localização');
-            loc = {lat: j.lat, lon: j.lon, name: [j.city, j.country].filter(Boolean).join(', ')};
+            loc = {lat: j.lat, lon: j.lon, name: j.city || j.country};
         }
         this._locationTime = now;
         return loc;
@@ -201,74 +158,45 @@ class ClimaIndicator extends PanelMenu.Button {
         if (this._busy)
             return;
         this._busy = true;
+        this._card.setBusy(true);
         try {
             this._location = await this._getLocation(force);
-            const {lat, lon} = this._location;
-            const url = 'https://api.open-meteo.com/v1/forecast' +
-                `?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
-                '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day' +
-                '&hourly=temperature_2m,precipitation_probability,weather_code,is_day' +
-                '&daily=temperature_2m_max,temperature_2m_min&forecast_days=2' +
-                `&forecast_hours=${HOURS + 1}&timezone=auto`;
-            const data = await fetchJson(this._session, url, this._cancellable);
-            this._render(data);
-            this._lastUpdate = Date.now() / 1000;
+            const json = await fetchJson(this._session, forecastUrl(this._location), this._cancellable);
+            if (this._cancellable.is_cancelled())
+                return;
+            this._render(parseForecast(json, this._location));
+            this._schedule(REFRESH_SECONDS);
         } catch (e) {
-            if (!this._cancellable.is_cancelled()) {
-                console.warn(`[Clima Agora] ${e.message}`);
-                this._footerItem.label.text = `Erro ao atualizar: ${e.message}`;
-                if (!this._lastUpdate)
-                    this._panelLabel.text = '?';
-            }
+            if (this._cancellable.is_cancelled())
+                return;
+            console.warn(`[Clima Agora] ${e.message}`);
+            this._showFailure();
+            this._schedule(RETRY_SECONDS);
         } finally {
             this._busy = false;
+            if (!this._cancellable.is_cancelled())
+                this._card.setBusy(false);
         }
     }
 
-    _render(d) {
-        const c = d.current;
-        const info = describe(c.weather_code, c.is_day);
+    _render(data) {
+        this._panelIcon.icon_name = describe(data.now.code, data.isDay).icon;
+        this._panelLabel.text = `${Math.round(data.now.temp)}°`.replace('-0°', '0°');
+        this._data = data;
+        this._card.setData(data);
+        this._lastUpdate = Date.now() / 1000;
+        this._updatedAt = GLib.DateTime.new_now_local().format('%H:%M');
+        this._card.setStatus(`Atualizado ${this._updatedAt}`);
+    }
 
-        this._panelIcon.icon_name = info.icon;
-        this._panelLabel.text = round(c.temperature_2m);
-
-        this._bigIcon.icon_name = info.icon;
-        this._placeLabel.text = this._location.name;
-        this._tempLabel.text = round(c.temperature_2m);
-        let desc = info.text;
-        if (d.daily?.temperature_2m_max)
-            desc += `   ↑${round(d.daily.temperature_2m_max[0])} ↓${round(d.daily.temperature_2m_min[0])}`;
-        this._descLabel.text = desc;
-        this._detailsLabel.text =
-            `Sensação ${round(c.apparent_temperature)} · Umidade ${c.relative_humidity_2m}% · ` +
-            `Vento ${Math.round(c.wind_speed_10m)} km/h`;
-
-        // previsão horária (pula a hora corrente, que já está em "agora")
-        this._hoursBox.destroy_all_children();
-        const h = d.hourly;
-        const currentHour = c.time.slice(0, 13);
-        let shown = 0;
-        for (let i = 0; i < h.time.length && shown < HOURS; i++) {
-            if (h.time[i].slice(0, 13) <= currentHour)
-                continue;
-            const hi = describe(h.weather_code[i], h.is_day[i]);
-            const cell = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style_class: 'clima-hour'});
-            const center = {x_align: Clutter.ActorAlign.CENTER};
-            cell.add_child(new St.Label({text: h.time[i].slice(11, 13) + 'h', style_class: 'clima-hour-time', ...center}));
-            cell.add_child(new St.Icon({icon_name: hi.icon, style_class: 'clima-hour-icon', ...center}));
-            cell.add_child(new St.Label({text: round(h.temperature_2m[i]), style_class: 'clima-hour-temp', ...center}));
-            const p = h.precipitation_probability?.[i];
-            cell.add_child(new St.Label({
-                text: p ? `💧${p}%` : ' ',
-                style_class: 'clima-hour-rain',
-                ...center,
-            }));
-            this._hoursBox.add_child(cell);
-            shown++;
+    _showFailure() {
+        if (this._lastUpdate) {
+            this._card.setStatus(`Sem conexão desde ${this._updatedAt}`);
+            return;
         }
-
-        const t = GLib.DateTime.new_now_local().format('%H:%M');
-        this._footerItem.label.text = `Atualizado às ${t} · Open-Meteo`;
+        this._panelLabel.text = '--°';
+        this._card.showMessage('Não deu para buscar a previsão', 'Confira a internet e tente de novo.');
+        this._card.setStatus('Tentar de novo');
     }
 
     destroy() {

@@ -1,11 +1,8 @@
 {
   "uuid": "clima-agora@juliosantos73.github.io",
   "name": "Clima Agora",
-  "description": "Temperatura atual e previsão para as próximas horas na barra superior. Dados: Open-Meteo.",
+  "description": "O céu do seu local e a previsão das próximas 24 horas na barra superior. Dados: Open-Meteo.",
   "shell-version": [
-    "45",
-    "46",
-    "47",
     "48",
     "49",
     "50",
