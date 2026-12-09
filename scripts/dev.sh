@@ -4,7 +4,7 @@
 # Requer: sudo dnf install mutter-devkit
 set -euo pipefail
 
-UUID="clima-agora@julio.local"
+UUID="clima-agora@juliosantos73.github.io"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 EXT_DIR="$HOME/.local/share/gnome-shell/extensions/$UUID"
 

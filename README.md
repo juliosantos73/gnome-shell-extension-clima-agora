@@ -7,8 +7,8 @@ Os dados vêm da [Open-Meteo](https://open-meteo.com), que não exige chave de A
 ## Instalação
 
 ```bash
-ln -s "$PWD/clima-agora@julio.local" ~/.local/share/gnome-shell/extensions/
-gnome-extensions enable clima-agora@julio.local
+ln -s "$PWD/clima-agora@juliosantos73.github.io" ~/.local/share/gnome-shell/extensions/
+gnome-extensions enable clima-agora@juliosantos73.github.io
 ```
 
 No Wayland, saia da sessão e entre de novo para carregar a extensão.
