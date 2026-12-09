@@ -1,13 +1,13 @@
 {
   "uuid": "clima-agora@juliosantos73.github.io",
   "name": "Clima Agora",
-  "description": "O céu do seu local e a previsão das próximas 24 horas na barra superior. Dados: Open-Meteo.",
+  "description": "O céu do seu local e a previsão das próximas 24 horas na barra superior. Passe o mouse sobre o relevo para ver cada hora.\n\nA localização aproximada é obtida pelo seu IP, consultando ipwho.is (ou ip-api.com, se o primeiro falhar). As coordenadas são enviadas à Open-Meteo para buscar a previsão. Para não usar o IP, defina o local no arquivo de configuração descrito no repositório.\n\nEnglish: shows your local sky and a 24-hour forecast in the top bar. The interface is in Portuguese. Your approximate location comes from your IP address through ipwho.is (or ip-api.com as a fallback), and the coordinates are sent to Open-Meteo.",
   "shell-version": [
     "48",
     "49",
     "50",
     "51"
   ],
-  "version": 1,
-  "url": "https://github.com/juliosantos73/gnome-shell-extension-clima-agora"
+  "url": "https://github.com/juliosantos73/gnome-shell-extension-clima-agora",
+  "version-name": "1.1"
 }

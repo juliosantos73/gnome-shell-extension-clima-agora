@@ -15,7 +15,8 @@ Os dados vêm da [Open-Meteo](https://open-meteo.com), que não exige chave de A
 ## Instalação
 
 ```bash
-ln -s "$PWD/clima-agora@juliosantos73.github.io" ~/.local/share/gnome-shell/extensions/
+./scripts/pack.sh
+gnome-extensions install --force dist/clima-agora@juliosantos73.github.io.shell-extension.zip
 gnome-extensions enable clima-agora@juliosantos73.github.io
 ```
 

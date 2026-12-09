@@ -45,15 +45,27 @@ function fetchJson(session, url, cancellable) {
     });
 }
 
-function readConfig() {
+function readFile(path, cancellable) {
+    return new Promise((resolve, reject) => {
+        Gio.File.new_for_path(path).load_contents_async(cancellable, (file, res) => {
+            try {
+                const [, contents] = file.load_contents_finish(res);
+                resolve(new TextDecoder().decode(contents));
+            } catch (e) {
+                reject(e);
+            }
+        });
+    });
+}
+
+async function readConfig(cancellable) {
     try {
-        const [ok, contents] = GLib.file_get_contents(CONFIG_PATH);
-        if (!ok)
-            return null;
-        const cfg = JSON.parse(new TextDecoder().decode(contents));
+        const cfg = JSON.parse(await readFile(CONFIG_PATH, cancellable));
         if (typeof cfg.latitude === 'number' && typeof cfg.longitude === 'number')
             return {lat: cfg.latitude, lon: cfg.longitude, name: cfg.name ?? 'Local configurado'};
-    } catch (_e) {
+    } catch (e) {
+        if (cancellable.is_cancelled())
+            throw e;
         // sem arquivo ou inválido: usa detecção por IP
     }
     return null;
@@ -92,7 +104,7 @@ class ClimaIndicator extends PanelMenu.Button {
         this._interface.connectObject('changed::text-scaling-factor', () => this._buildCard(), this);
         St.ThemeContext.get_for_stage(global.stage)
             .connectObject('notify::scale-factor', () => this._buildCard(), this);
-        this.menu.connect('open-state-changed', (_menu, open) => {
+        this.menu.connectObject('open-state-changed', (_menu, open) => {
             if (!open) {
                 this._card.closed();
                 return;
@@ -100,16 +112,17 @@ class ClimaIndicator extends PanelMenu.Button {
             this._card.opened();
             if (Date.now() / 1000 - this._lastUpdate > STALE_SECONDS)
                 this._refresh(false);
-        });
+        }, this);
 
         this._refresh(false);
     }
 
     _buildCard() {
         this.menu.close();
+        this._card?.disconnectObject(this);
         this._card?.destroy();
         this._card = new ClimaCard(this._interface.get_double('text-scaling-factor'));
-        this._card.connect('refresh', () => this._refresh(true));
+        this._card.connectObject('refresh', () => this._refresh(true), this);
         this.menu.box.add_child(this._card);
         if (this._data) {
             this._card.setData(this._data);
@@ -128,7 +141,7 @@ class ClimaIndicator extends PanelMenu.Button {
     }
 
     async _getLocation(force) {
-        const cfg = readConfig();
+        const cfg = await readConfig(this._cancellable);
         if (cfg)
             return cfg;
         const now = Date.now() / 1000;
@@ -201,6 +214,10 @@ class ClimaIndicator extends PanelMenu.Button {
 
     destroy() {
         this._cancellable.cancel();
+        this.menu.disconnectObject(this);
+        this._card.disconnectObject(this);
+        this._interface.disconnectObject(this);
+        St.ThemeContext.get_for_stage(global.stage).disconnectObject(this);
         if (this._timerId) {
             GLib.source_remove(this._timerId);
             this._timerId = 0;
