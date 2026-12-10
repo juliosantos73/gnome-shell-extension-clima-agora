@@ -19,6 +19,7 @@ DATA="$(mktemp -d)"
 trap 'rm -rf "$DATA"' EXIT
 mkdir -p "$DATA/gnome-shell/extensions"
 cp -r "$REPO/$UUID" "$DATA/gnome-shell/extensions/"
+glib-compile-schemas "$DATA/gnome-shell/extensions/$UUID/schemas"
 
 gnome-extensions enable "$UUID" 2>/dev/null || true
 

@@ -22,14 +22,12 @@ gnome-extensions enable clima-agora@juliosantos73.github.io
 
 No Wayland, saia da sessão e entre de novo para carregar a extensão.
 
-## Localização
+## Preferências
 
-A localização é detectada pelo IP. Para fixar um local, crie
-`~/.config/clima-agora/config.json`:
+Clique na engrenagem do menu para escolher:
 
-```json
-{"latitude": 41.15, "longitude": -8.61, "name": "Porto"}
-```
+- **Local:** busque uma cidade ou deixe a extensão detectar o local aproximado pelo seu IP.
+- **Temperatura:** Celsius (°C) ou Fahrenheit (°F).
 
 ## Desenvolvimento
 

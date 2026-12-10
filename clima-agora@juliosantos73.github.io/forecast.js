@@ -85,6 +85,12 @@ export function describe(code, isDay = true) {
     return {text, icon: `weather-${isDay ? day : night}-symbolic`};
 }
 
+// Os dados ficam sempre em Celsius; a unidade escolhida só muda o texto
+export function formatTemperature(celsius, unit) {
+    const value = Math.round(unit === 'fahrenheit' ? celsius * 9 / 5 + 32 : celsius);
+    return `${value || 0}°`; // evita "-0°"
+}
+
 // Intensidade visual da chuva e da neve, de 0 a 1
 export function precipitation(code) {
     if ([71, 73, 75, 77, 85, 86].includes(code))

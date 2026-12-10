@@ -19,7 +19,7 @@
   color: #cfe7ff;
 }
 
-.clima-refresh {
+.clima-button {
   color: #ffffff;
   padding: 5px 10px;
   border-radius: 99px;
@@ -27,14 +27,14 @@
   border: 2px solid transparent;
 }
 
-.clima-refresh:hover {
+.clima-button:hover {
   background-color: rgba(0, 0, 0, 0.22);
 }
 
-.clima-refresh:active {
+.clima-button:active {
   background-color: rgba(0, 0, 0, 0.36);
 }
 
-.clima-refresh:focus {
+.clima-button:focus {
   border-color: #ffffff;
 }

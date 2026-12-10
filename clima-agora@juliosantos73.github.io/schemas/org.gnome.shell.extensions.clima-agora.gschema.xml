@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <enum id="org.gnome.shell.extensions.clima-agora.TemperatureUnit">
+    <value nick="celsius" value="0"/>
+    <value nick="fahrenheit" value="1"/>
+  </enum>
+  <schema id="org.gnome.shell.extensions.clima-agora" path="/org/gnome/shell/extensions/clima-agora/">
+    <key name="location" type="m(sdd)">
+      <default>nothing</default>
+      <summary>Local escolhido</summary>
+      <description>Nome, latitude e longitude. Sem valor, o local é detectado pelo IP.</description>
+    </key>
+    <key name="temperature-unit" enum="org.gnome.shell.extensions.clima-agora.TemperatureUnit">
+      <default>'celsius'</default>
+      <summary>Unidade de temperatura</summary>
+    </key>
+  </schema>
+</schemalist>

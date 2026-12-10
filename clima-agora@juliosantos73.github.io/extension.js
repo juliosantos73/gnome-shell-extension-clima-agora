@@ -2,10 +2,6 @@
 // Clima Agora — extensão do GNOME Shell
 // Mostra a temperatura atual na barra superior e, ao clicar, as condições
 // atuais e a previsão para as próximas horas. Dados: https://open-meteo.com
-//
-// Localização: detectada pelo IP. Para fixar uma localização, crie
-// ~/.config/clima-agora/config.json com:
-//   {"latitude": 41.15, "longitude": -8.61, "name": "Porto"}
 
 import GObject from 'gi://GObject';
 import St from 'gi://St';
@@ -19,67 +15,26 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import {ClimaCard} from './card.js';
-import {describe, forecastUrl, parseForecast} from './forecast.js';
+import {describe, forecastUrl, formatTemperature, parseForecast} from './forecast.js';
+import {fetchJson} from './http.js';
 
 const REFRESH_SECONDS = 15 * 60;          // atualiza o clima a cada 15 min
 const RETRY_SECONDS = 60;                 // tenta de novo logo após uma falha
 const STALE_SECONDS = 10 * 60;            // ao abrir o menu, atualiza se passou disto
 const LOCATION_TTL_SECONDS = 3 * 60 * 60; // redetecta a localização a cada 3 h
 
-const CONFIG_PATH = GLib.build_filenamev([GLib.get_user_config_dir(), 'clima-agora', 'config.json']);
-
-function fetchJson(session, url, cancellable) {
-    return new Promise((resolve, reject) => {
-        const msg = Soup.Message.new('GET', url);
-        msg.request_headers.append('User-Agent', 'clima-agora-gnome-extension/1');
-        session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, cancellable, (s, res) => {
-            try {
-                const bytes = s.send_and_read_finish(res);
-                if (msg.get_status() !== Soup.Status.OK)
-                    throw new Error(`HTTP ${msg.get_status()} em ${url}`);
-                resolve(JSON.parse(new TextDecoder().decode(bytes.get_data())));
-            } catch (e) {
-                reject(e);
-            }
-        });
-    });
-}
-
-function readFile(path, cancellable) {
-    return new Promise((resolve, reject) => {
-        Gio.File.new_for_path(path).load_contents_async(cancellable, (file, res) => {
-            try {
-                const [, contents] = file.load_contents_finish(res);
-                resolve(new TextDecoder().decode(contents));
-            } catch (e) {
-                reject(e);
-            }
-        });
-    });
-}
-
-async function readConfig(cancellable) {
-    try {
-        const cfg = JSON.parse(await readFile(CONFIG_PATH, cancellable));
-        if (typeof cfg.latitude === 'number' && typeof cfg.longitude === 'number')
-            return {lat: cfg.latitude, lon: cfg.longitude, name: cfg.name ?? 'Local configurado'};
-    } catch (e) {
-        if (cancellable.is_cancelled())
-            throw e;
-        // sem arquivo ou inválido: usa detecção por IP
-    }
-    return null;
-}
-
 const ClimaIndicator = GObject.registerClass(
 class ClimaIndicator extends PanelMenu.Button {
-    _init() {
+    _init(extension) {
         super._init(0.5, 'Clima Agora');
+        this._extension = extension;
+        this._settings = extension.getSettings();
 
         this._session = new Soup.Session({timeout: 15});
         this._cancellable = new Gio.Cancellable();
-        this._location = null;
-        this._locationTime = 0;
+        this._detected = null;
+        this._detectedTime = 0;
+        this._locationChanged = false;
         this._lastUpdate = 0;
         this._busy = false;
         this._timerId = 0;
@@ -114,15 +69,35 @@ class ClimaIndicator extends PanelMenu.Button {
                 this._refresh(false);
         }, this);
 
+        // --- preferências ---
+        this._settings.connectObject(
+            'changed::location', () => {
+                this._locationChanged = true;
+                this._refresh(false);
+            },
+            'changed::temperature-unit', () => {
+                this._card.setUnit(this._unit);
+                this._syncPanel();
+            }, this);
+
         this._refresh(false);
+    }
+
+    get _unit() {
+        return this._settings.get_string('temperature-unit');
     }
 
     _buildCard() {
         this.menu.close();
         this._card?.disconnectObject(this);
         this._card?.destroy();
-        this._card = new ClimaCard(this._interface.get_double('text-scaling-factor'));
-        this._card.connectObject('refresh', () => this._refresh(true), this);
+        this._card = new ClimaCard(this._interface.get_double('text-scaling-factor'), this._unit);
+        this._card.connectObject(
+            'refresh', () => this._refresh(true),
+            'settings', () => {
+                this.menu.close();
+                this._extension.openPreferences();
+            }, this);
         this.menu.box.add_child(this._card);
         if (this._data) {
             this._card.setData(this._data);
@@ -141,12 +116,14 @@ class ClimaIndicator extends PanelMenu.Button {
     }
 
     async _getLocation(force) {
-        const cfg = await readConfig(this._cancellable);
-        if (cfg)
-            return cfg;
+        const chosen = this._settings.get_value('location').deepUnpack();
+        if (chosen) {
+            const [name, lat, lon] = chosen;
+            return {name, lat, lon};
+        }
         const now = Date.now() / 1000;
-        if (!force && this._location && now - this._locationTime < LOCATION_TTL_SECONDS)
-            return this._location;
+        if (!force && this._detected && now - this._detectedTime < LOCATION_TTL_SECONDS)
+            return this._detected;
 
         let loc = null;
         try {
@@ -163,7 +140,8 @@ class ClimaIndicator extends PanelMenu.Button {
                 throw new Error('não foi possível detectar a localização');
             loc = {lat: j.lat, lon: j.lon, name: j.city || j.country};
         }
-        this._locationTime = now;
+        this._detected = loc;
+        this._detectedTime = now;
         return loc;
     }
 
@@ -171,13 +149,15 @@ class ClimaIndicator extends PanelMenu.Button {
         if (this._busy)
             return;
         this._busy = true;
+        this._locationChanged = false;
         this._card.setBusy(true);
         try {
-            this._location = await this._getLocation(force);
-            const json = await fetchJson(this._session, forecastUrl(this._location), this._cancellable);
-            if (this._cancellable.is_cancelled())
+            const location = await this._getLocation(force);
+            const json = await fetchJson(this._session, forecastUrl(location), this._cancellable);
+            // se o local mudou durante a busca, este resultado já não serve
+            if (this._cancellable.is_cancelled() || this._locationChanged)
                 return;
-            this._render(parseForecast(json, this._location));
+            this._render(parseForecast(json, location));
             this._schedule(REFRESH_SECONDS);
         } catch (e) {
             if (this._cancellable.is_cancelled())
@@ -187,19 +167,29 @@ class ClimaIndicator extends PanelMenu.Button {
             this._schedule(RETRY_SECONDS);
         } finally {
             this._busy = false;
-            if (!this._cancellable.is_cancelled())
+            if (!this._cancellable.is_cancelled()) {
                 this._card.setBusy(false);
+                if (this._locationChanged)
+                    this._refresh(false);
+            }
         }
     }
 
     _render(data) {
-        this._panelIcon.icon_name = describe(data.now.code, data.isDay).icon;
-        this._panelLabel.text = `${Math.round(data.now.temp)}°`.replace('-0°', '0°');
         this._data = data;
+        this._syncPanel();
         this._card.setData(data);
         this._lastUpdate = Date.now() / 1000;
         this._updatedAt = GLib.DateTime.new_now_local().format('%H:%M');
         this._card.setStatus(`Atualizado ${this._updatedAt}`);
+    }
+
+    _syncPanel() {
+        if (!this._data)
+            return;
+        const {now, isDay} = this._data;
+        this._panelIcon.icon_name = describe(now.code, isDay).icon;
+        this._panelLabel.text = formatTemperature(now.temp, this._unit);
     }
 
     _showFailure() {
@@ -216,6 +206,7 @@ class ClimaIndicator extends PanelMenu.Button {
         this._cancellable.cancel();
         this.menu.disconnectObject(this);
         this._card.disconnectObject(this);
+        this._settings.disconnectObject(this);
         this._interface.disconnectObject(this);
         St.ThemeContext.get_for_stage(global.stage).disconnectObject(this);
         if (this._timerId) {
@@ -230,7 +221,7 @@ class ClimaIndicator extends PanelMenu.Button {
 
 export default class ClimaAgoraExtension extends Extension {
     enable() {
-        this._indicator = new ClimaIndicator();
+        this._indicator = new ClimaIndicator(this);
         Main.panel.addToStatusArea(this.uuid, this._indicator, 0, 'right');
     }
 

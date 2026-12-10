@@ -9,7 +9,7 @@ import GObject from 'gi://GObject';
 import St from 'gi://St';
 
 import {bodies, clamp, daylight, heatColor, landColor, mix, random, sample, skyColors} from './sky.js';
-import {describe, precipitation, summarize} from './forecast.js';
+import {describe, formatTemperature, precipitation, summarize} from './forecast.js';
 
 const W = 420, H = 424, RADIUS = 20;
 const SPAN = 24;                       // horas no relevo
@@ -26,7 +26,6 @@ const CLOUDS = [
 ];
 
 const WHITE = [1, 1, 1];
-const round = v => `${Math.round(v)}°`.replace('-0°', '0°');
 const hourX = h => X0 + (X1 - X0) * h / SPAN;
 
 function setColor(cr, c, alpha = 1) {
@@ -52,9 +51,9 @@ function cardPath(cr) {
 
 export const ClimaCard = GObject.registerClass({
     GTypeName: 'ClimaAgoraCard',
-    Signals: {'refresh': {}},
+    Signals: {'refresh': {}, 'settings': {}},
 }, class ClimaCard extends St.Widget {
-    _init(textScale) {
+    _init(textScale, unit) {
         // Tudo é desenhado em unidades lógicas e ampliado pela escala da tela
         // e pelo tamanho de texto escolhido nas configurações de acessibilidade.
         const theme = St.ThemeContext.get_for_stage(global.stage);
@@ -63,6 +62,7 @@ export const ClimaCard = GObject.registerClass({
         super._init({style_class: 'clima-card', width: Math.round(W * scale), height: Math.round(H * scale)});
         this._scale = scale;
         this._textScale = textScale;
+        this._unit = unit;
         this._data = null;
         this._time = Date.now() / 1000;
         this._picked = null;
@@ -139,14 +139,14 @@ export const ClimaCard = GObject.registerClass({
     }
 
     _buildText() {
-        this._where = this._label(24, 19, 14, {width: 200, style: 'font-weight: 600;'});
+        this._where = this._label(24, 19, 14, {width: 180, style: 'font-weight: 600;'});
         this._temp = this._label(20, 36, 70, {style: 'font-weight: 300;'});
         this._desc = this._label(24, 122, 14, {width: 250, style: 'font-weight: 600;'});
         this._feels = this._label(24, 141, 13, {width: 200});
         this._summary = this._label(24, 159, 13, {width: 270});
 
         this._refreshButton = new St.Button({
-            style_class: 'clima-refresh',
+            style_class: 'clima-button',
             can_focus: true,
             accessible_name: 'Atualizar',
         });
@@ -166,11 +166,26 @@ export const ClimaCard = GObject.registerClass({
         row.add_child(this._refreshIcon);
         this._refreshButton.set_child(row);
         this._refreshButton.connect('clicked', () => this.emit('refresh'));
-        this._refreshButton.add_constraint(new Clutter.AlignConstraint({
+
+        const settingsButton = new St.Button({
+            style_class: 'clima-button',
+            can_focus: true,
+            accessible_name: 'Preferências',
+            child: new St.Icon({
+                icon_name: 'emblem-system-symbolic',
+                icon_size: Math.round(14 * this._textScale),
+            }),
+        });
+        settingsButton.connect('clicked', () => this.emit('settings'));
+
+        const buttons = new St.BoxLayout();
+        buttons.add_child(this._refreshButton);
+        buttons.add_child(settingsButton);
+        buttons.add_constraint(new Clutter.AlignConstraint({
             source: this, align_axis: Clutter.AlignAxis.X_AXIS, factor: 0.965,
         }));
-        this._place(this._refreshButton, 0, 13);
-        this.add_child(this._refreshButton);
+        this._place(buttons, 0, 13);
+        this.add_child(buttons);
 
         this._hours = Array.from({length: SPAN / 3 + 1}, (_, i) => {
             const tag = this._tag(12);
@@ -249,6 +264,16 @@ export const ClimaCard = GObject.registerClass({
         }
     }
 
+    setUnit(unit) {
+        this._unit = unit;
+        if (this._data)
+            this.setData(this._data);
+    }
+
+    _format(celsius) {
+        return formatTemperature(celsius, this._unit);
+    }
+
     setData(data) {
         this._data = data;
         this._place(this._summary, 24, 159, 270);
@@ -267,7 +292,7 @@ export const ClimaCard = GObject.registerClass({
         });
         for (const [tag, value] of [[this._high, hi], [this._low, lo]]) {
             const x = clamp(hourX(temps.indexOf(value)), 34, W - 34);
-            tag.label.text = round(value);
+            tag.label.text = this._format(value);
             tag.moveTo(x, this._crest(x) + 9);
         }
         const rain = data.hours.rain.slice(0, SPAN + 1);
@@ -361,9 +386,9 @@ export const ClimaCard = GObject.registerClass({
         } : d.now;
 
         this._where.text = picked ? d.when(d.hours.time[i]) : d.place;
-        this._temp.text = round(now.temp);
+        this._temp.text = this._format(now.temp);
         this._desc.text = describe(now.code).text;
-        this._feels.text = `Sensação de ${round(now.feels)}`;
+        this._feels.text = `Sensação de ${this._format(now.feels)}`;
         this._summary.text = picked ? `Chance de chuva de ${d.hours.rain[i]}%` : summarize(d);
         const facts = [`Vento ${Math.round(now.wind)} km/h`, `Umidade ${Math.round(now.humidity)}%`, d.nextSunEvent(time)];
         this._facts.forEach((label, k) => (label.text = facts[k]));
