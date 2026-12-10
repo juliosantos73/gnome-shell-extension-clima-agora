@@ -14,13 +14,19 @@ Os dados vêm da [Open-Meteo](https://open-meteo.com), que não exige chave de A
 
 ## Instalação
 
-```bash
-./scripts/pack.sh
-gnome-extensions install --force dist/clima-agora@juliosantos73.github.io.shell-extension.zip
-gnome-extensions enable clima-agora@juliosantos73.github.io
-```
+1. Baixe o arquivo `.zip` da [versão mais recente](https://github.com/juliosantos73/gnome-shell-extension-clima-agora/releases/latest).
+2. Na pasta do download, instale:
 
-No Wayland, saia da sessão e entre de novo para carregar a extensão.
+   ```bash
+   gnome-extensions install --force clima-agora@juliosantos73.github.io.shell-extension.zip
+   ```
+
+3. Saia da sessão e entre de novo, para o GNOME encontrar a extensão.
+4. Ative:
+
+   ```bash
+   gnome-extensions enable clima-agora@juliosantos73.github.io
+   ```
 
 ## Preferências
 
